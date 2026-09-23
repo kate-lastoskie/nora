@@ -19,7 +19,8 @@
     "types",
     "licenses",
     "LICENSE",
-    "NOTICE"
+    "NOTICE",
+    "NOTES.md"
   ],
   "scripts": {
     "demo": "node ./src/cli.js fixtures/demo-app",
