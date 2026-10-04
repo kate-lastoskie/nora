@@ -1,10 +1,24 @@
 import path from "node:path";
 import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+import { normalizePath } from "vite";
 import { clientEntry, scanDirectory, listDirectories, listFiles } from "./scan.js";
 import { safeResolve, isInside, isLoopbackHost } from "./safe-path.js";
+import { detectApp, guessDefaultDir, rewriteRenderImports } from "./detect.js";
 
 const VIRTUAL_ID = "virtual:nora/registry";
 const RESOLVED_ID = "\0" + VIRTUAL_ID;
+
+const APP_ID = "virtual:nora/app";
+const RESOLVED_APP_ID = "\0" + APP_ID;
+
+/** The stand-in react-dom an app's entry file is pointed at. */
+const CAPTURE_FILE = normalizePath(
+  path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../client/capture.js"),
+);
+
+/** Where a fallback MemoryRouter can come from, in order of preference. */
+const ROUTER_PACKAGES = ["react-router-dom", "react-router"];
 
 /**
  * A bare package specifier: "react", "@scope/pkg/sub". Not relative, not
@@ -74,8 +88,10 @@ function sendJson(res, status, body) {
  * @param {object} opts
  * @param {string} opts.root       absolute project root
  * @param {string} [opts.initialDir] relative dir to open on boot
+ * @param {boolean} [opts.readApp] read styles and providers from the app's
+ *   entry file (default true; `--no-app-entry` turns it off)
  */
-export function nora({ root, initialDir = null }) {
+export function nora({ root, initialDir = null, readApp = true }) {
   /** @type {string|null} relative path of the folder currently being previewed */
   /**
    * The folder being previewed. Server-wide, not per client, and that is a
@@ -95,9 +111,39 @@ export function nora({ root, initialDir = null }) {
    *   defaultDir?: string,
    *   entry?: Record<string, string>,
    *   recursive?: boolean,
+   *   wrapper?: unknown,
+   *   appEntry?: string | false,
    * }}
    */
   let userConfig = {};
+
+  /** Where `currentDir` came from, for the startup banner. */
+  let dirSource = initialDir ? "flag" : null;
+
+  /** Settles once nora.config has loaded (or there was none). */
+  let configReady = Promise.resolve();
+
+  /**
+   * What the app's entry file says, read once nora.config is in, since
+   * `appEntry` there can point somewhere else or turn this off.
+   *
+   * @type {Promise<Awaited<ReturnType<typeof detectApp>>> | null}
+   */
+  let appInfo = null;
+  const getApp = () => {
+    appInfo ??= configReady.then(() =>
+      readApp && userConfig.appEntry !== false
+        ? detectApp(root, { appEntry: userConfig.appEntry })
+        : { entry: null, entryUrl: null, styles: [], renders: false },
+    );
+    return appInfo;
+  };
+
+  /** Whether the frame should capture the entry's tree for its providers. */
+  const capturing = async () => {
+    const app = await getApp();
+    return Boolean(app.entry && app.renders && !userConfig.wrapper);
+  };
 
   const configFile = findConfigFile(root);
   const extraRoots = outsideRoots(root, initialDir);
@@ -118,11 +164,63 @@ export function nora({ root, initialDir = null }) {
       recursive: Boolean(userConfig.recursive),
     });
 
+  /**
+   * `virtual:nora/app`: the app's global stylesheets as side-effect imports,
+   * then a way to load its entry file and a router to stand in for one nora has
+   * to remove. Only the frame imports it.
+   *
+   * @param {{ resolve: (id: string, importer?: string, options?: object) => Promise<unknown> }} ctx
+   */
+  const loadApp = async (ctx) => {
+    const app = await getApp();
+    const lines = app.styles.map((spec) => `import ${JSON.stringify(spec)};`);
+
+    if (!(await capturing())) {
+      lines.push("export const load = null;", "export const Router = null;");
+      return lines.join("\n");
+    }
+
+    lines.push(`export const load = () => import(${JSON.stringify(app.entryUrl)});`);
+
+    // Resolved from the project, so it is the same react-router instance the
+    // app's own components import, and the same router context.
+    let router = null;
+    for (const pkg of ROUTER_PACKAGES) {
+      if (await ctx.resolve(pkg, rootImporter, { skipSelf: true })) {
+        router = pkg;
+        break;
+      }
+    }
+    lines.push(
+      router
+        ? `export { MemoryRouter as Router } from ${JSON.stringify(router)};`
+        : "export const Router = null;",
+    );
+    return lines.join("\n");
+  };
+
   return {
     name: "nora",
 
+    api: {
+      /** What nora worked out on its own, for the CLI to print. */
+      async describe() {
+        await configReady;
+        const app = await getApp();
+        return {
+          entry: app.entry ? path.relative(root, app.entry).split(path.sep).join("/") : null,
+          styles: app.styles,
+          providers: await capturing(),
+          wrapper: Boolean(userConfig.wrapper),
+          dir: currentDir,
+          dirSource,
+        };
+      },
+    },
+
     async resolveId(id, importer, options) {
       if (id === VIRTUAL_ID) return RESOLVED_ID;
+      if (id === APP_ID) return RESOLVED_APP_ID;
 
       // Vite looks for packages by walking up from the importing file. A
       // component in a folder outside the project, with no node_modules of its
@@ -136,7 +234,9 @@ export function nora({ root, initialDir = null }) {
     },
 
     async load(id) {
+      if (id === RESOLVED_APP_ID) return loadApp(/** @type {any} */ (this));
       if (id !== RESOLVED_ID) return null;
+      await configReady;
 
       const configImport = configFile
         ? `import __userConfig from ${JSON.stringify(
@@ -179,25 +279,53 @@ export function nora({ root, initialDir = null }) {
       ].join("\n");
     },
 
+    /**
+     * The app's entry file gets capture.js in place of react-dom, so running it
+     * records the tree it renders instead of mounting it. Only that one file:
+     * nothing else in the project is touched. Nora serves its own index.html,
+     * so on this server the entry is only ever imported by the frame.
+     */
+    async transform(code, id, options) {
+      // nora.config itself is loaded through ssrLoadModule, and reading the app
+      // waits on that config, so an SSR transform waiting here would wait on
+      // itself. The entry is only ever imported by the browser anyway.
+      if (options?.ssr) return null;
+      if (!(await capturing())) return null;
+      const app = await getApp();
+      if (normalizePath(id.split("?")[0]) !== normalizePath(app.entry)) return null;
+      const out = await rewriteRenderImports(code, CAPTURE_FILE);
+      return out == null ? null : { code: out, map: null };
+    },
+
     configureServer(server) {
       // Load the user config in Node too, so include/exclude/defaultDir can
       // shape the scan. The client imports the same file separately for the
       // `wrapper` component, which only exists in the browser.
       const loadUserConfig = async () => {
-        if (!configFile) return;
-        try {
-          const mod = await server.ssrLoadModule(configFile);
-          userConfig = mod.default ?? {};
-          if (!currentDir && userConfig.defaultDir) {
-            currentDir = userConfig.defaultDir;
+        if (configFile) {
+          try {
+            const mod = await server.ssrLoadModule(configFile);
+            userConfig = mod.default ?? {};
+            if (!currentDir && userConfig.defaultDir) {
+              currentDir = userConfig.defaultDir;
+              dirSource = "config";
+            }
+          } catch (err) {
+            server.config.logger.warn(
+              `[nora] could not load ${path.basename(configFile)}: ${err.message}`,
+            );
           }
-        } catch (err) {
-          server.config.logger.warn(
-            `[nora] could not load ${path.basename(configFile)}: ${err.message}`,
-          );
+        }
+        // Nobody said where to open, so open where components usually live
+        // rather than on an empty canvas.
+        if (!currentDir) {
+          currentDir = await guessDefaultDir(root);
+          if (currentDir) dirSource = "guessed";
         }
       };
-      const configReady = loadUserConfig();
+      configReady = loadUserConfig();
+      // Anything read before now read it without the config, so read again.
+      appInfo = null;
 
       const guard = (handler) => async (req, res, next) => {
         if (!isLoopbackHost(req)) {
@@ -285,4 +413,4 @@ export function nora({ root, initialDir = null }) {
   };
 }
 
-export { VIRTUAL_ID, RESOLVED_ID };
+export { VIRTUAL_ID, RESOLVED_ID, APP_ID, RESOLVED_APP_ID };

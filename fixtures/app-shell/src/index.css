@@ -1,0 +1,11 @@
+/* If a preview is set in Georgia on a warm ground, this file was loaded. */
+:root {
+  --ground: #f6efe3;
+  --ink: #2b2118;
+}
+
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font-family: Georgia, serif;
+}

@@ -42,8 +42,9 @@ export function findProjectRoot(start) {
  * @param {string} opts.root
  * @param {number} [opts.port]
  * @param {string|null} [opts.dir] relative folder to open on boot
+ * @param {boolean} [opts.readApp] read styles and providers from the app's entry file
  */
-export async function createPreviewServer({ root, port = 5199, dir = null }) {
+export async function createPreviewServer({ root, port = 5199, dir = null, readApp = true }) {
   const loaded = await loadConfigFromFile(
     { command: "serve", mode: "development" },
     undefined,
@@ -69,12 +70,14 @@ export async function createPreviewServer({ root, port = 5199, dir = null }) {
     }
   }
 
+  const plugin = nora({ root, initialDir: dir, readApp });
+
   const ours = {
     configFile: false,
     root,
     // `custom` because we serve our own index.html rather than the project's.
     appType: "custom",
-    plugins: [...reactPlugin, nora({ root, initialDir: dir })],
+    plugins: [...reactPlugin, plugin],
     resolve: {
       // Two copies of React means two dispatchers, and the first useState in a
       // previewed component throws "invalid hook call". This is the line that
@@ -144,5 +147,7 @@ export async function createPreviewServer({ root, port = 5199, dir = null }) {
     inheritedConfig: Boolean(loaded?.path),
     configPath: loaded?.path ?? null,
     addedReactPlugin: needsReactPlugin && reactPlugin.length > 0,
+    /** What nora read from the project on its own. See `api.describe` in plugin.js. */
+    describe: () => plugin.api.describe(),
   };
 }

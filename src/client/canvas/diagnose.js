@@ -38,13 +38,13 @@ export function diagnose(message) {
     return "Two copies of React are loaded. Check that react and react-dom resolve to one instance — this is what resolve.dedupe is for.";
   }
   if (/cannot read propert(y|ies) of (undefined|null)/i.test(text)) {
-    return "Often a missing prop, or a context this component expects. Add a wrapper in nora.config to supply your providers, or give it props once the controls panel exists.";
+    return "Often a missing prop, or a context this component expects. nora wraps previews in the providers your app's entry file sets up; for one it didn't find, add a wrapper in nora.config. Props will come with the controls panel.";
   }
   if (/useContext|(?<![\w-])context(?![\w-])/i.test(text)) {
-    return "This component reads a React context that isn't present. Wrap it via the wrapper option in nora.config.";
+    return "This component reads a React context that isn't present. nora uses the providers from your app's entry file, and this one wasn't among them. Add it with the wrapper option in nora.config.";
   }
   if (/useNavigate|useLocation|useRouter|(?<![\w-])router(?![\w-])/i.test(text)) {
-    return "This component needs a router. Put your router provider in the wrapper option in nora.config.";
+    return "This component needs a router. nora uses the one your app's entry file sets up, and didn't find one here. Put your router in the wrapper option in nora.config.";
   }
   if (/is not a function/i.test(text)) {
     return "A prop this component calls wasn't passed. Until the controls panel lands, a wrapper that supplies defaults is the workaround.";

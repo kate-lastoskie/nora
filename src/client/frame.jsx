@@ -1,11 +1,24 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { entries, config } from "virtual:nora/registry";
+// The app's global styles and, when nora can read them, its entry file. Imported
+// here and nowhere else: the shell is nora's chrome and should not wear the
+// app's CSS.
+import * as app from "virtual:nora/app";
 import { Preview } from "./canvas/Preview.jsx";
+import { loadAppWrapper } from "./app-wrapper.jsx";
 import { matchChord } from "./chords.js";
 import "./frame.css";
 
 const CHANNEL = "nora";
+
+/**
+ * Whether to read the app's providers from its entry file. An explicit
+ * `wrapper` in nora.config wins outright, since the author said exactly what
+ * they wanted. (`appEntry: false` never gets this far: the plugin leaves
+ * `load` null.)
+ */
+const READ_APP = Boolean(app.load) && !config?.wrapper;
 
 /**
  * The document inside the iframe. It holds the whole render path — the config
@@ -19,6 +32,21 @@ const CHANNEL = "nora";
 function Frame() {
   const [selectedId, setSelectedId] = useState(null);
   const [theme, setTheme] = useState("light");
+  // undefined while the entry is still being read, null when there is none.
+  const [appWrapper, setAppWrapper] = useState(READ_APP ? undefined : null);
+
+  useEffect(() => {
+    if (!READ_APP) return;
+    let live = true;
+    loadAppWrapper(app).then((found) => {
+      // A component is stored in state, so it has to go in through the
+      // updater form or React would call it as one.
+      if (live) setAppWrapper(() => found);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   useEffect(() => {
     const onMessage = (event) => {
@@ -65,9 +93,9 @@ function Frame() {
   }, [theme]);
 
   const entry = entries.find((e) => e.id === selectedId) ?? null;
-  if (!entry) return null;
+  if (!entry || appWrapper === undefined) return null;
 
-  return <Preview entry={entry} wrapper={config?.wrapper} />;
+  return <Preview entry={entry} wrapper={config?.wrapper ?? appWrapper} />;
 }
 
 createRoot(document.getElementById("nora-frame-root")).render(<Frame />);

@@ -18,6 +18,7 @@ ${pc.dim("Options")}
   --dir <path>    folder to open on boot, relative to the project
   --port <n>      port to listen on           ${pc.dim("(default 5199)")}
   --open          open the browser on boot
+  --no-app-entry  don't read styles and providers from your app's entry file
   --help          show this
 
 ${pc.dim("Examples")}
@@ -31,13 +32,14 @@ ${pc.dim("Note")}
 `;
 
 function parseArgs(argv) {
-  const opts = { project: ".", dir: null, port: 5199, open: false };
+  const opts = { project: ".", dir: null, port: 5199, open: false, readApp: true };
   const rest = [];
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--help" || arg === "-h") return { help: true };
     else if (arg === "--open") opts.open = true;
+    else if (arg === "--no-app-entry") opts.readApp = false;
     else if (arg === "--dir") opts.dir = argv[++i];
     else if (arg === "--port") opts.port = Number(argv[++i]);
     else if (arg.startsWith("--")) throw new Error(`Unknown option: ${arg}`);
@@ -65,11 +67,14 @@ async function main() {
 
   const root = findProjectRoot(path.resolve(process.cwd(), opts.project));
 
-  const { server, url, inheritedConfig, configPath, addedReactPlugin } = await createPreviewServer({
-    root,
-    port: opts.port,
-    dir: opts.dir,
-  });
+  const { server, url, inheritedConfig, configPath, addedReactPlugin, describe } =
+    await createPreviewServer({
+      root,
+      port: opts.port,
+      dir: opts.dir,
+      readApp: opts.readApp,
+    });
+  const found = await describe();
 
   console.log("");
   console.log(`  ${pc.bold(pc.cyan("nora"))}  ${pc.dim(`v${version}`)}`);
@@ -82,6 +87,30 @@ async function main() {
         : pc.yellow("none found — using defaults")
     }`,
   );
+  // What nora worked out on its own. Printed so that when a guess is wrong,
+  // it is obvious which one, and what to set in nora.config instead.
+  if (found.entry) {
+    console.log(`  ${pc.dim("app")}      ${found.entry}`);
+    if (found.styles.length) {
+      console.log(
+        `  ${pc.dim("styles")}   ${found.styles.map((s) => s.replace(/^\//, "")).join(", ")}`,
+      );
+    }
+    console.log(
+      `  ${pc.dim("wrapper")}  ${
+        found.wrapper
+          ? "from nora.config"
+          : found.providers
+            ? `your app's providers, read from ${found.entry}`
+            : pc.dim("none (the entry doesn't call render itself)")
+      }`,
+    );
+  } else if (found.wrapper) {
+    console.log(`  ${pc.dim("wrapper")}  from nora.config`);
+  }
+  if (found.dir && found.dirSource === "guessed") {
+    console.log(`  ${pc.dim("folder")}   ${found.dir}`);
+  }
   if (addedReactPlugin) {
     console.log(`  ${pc.dim("react")}    ${pc.dim("added @vitejs/plugin-react")}`);
   }

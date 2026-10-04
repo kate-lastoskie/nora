@@ -26,6 +26,7 @@ reaches this one from inside a project that already has it installed.
 --dir <path>    folder to open on boot, relative to the project
 --port <n>      port to listen on (default 5199)
 --open          open the browser on boot
+--no-app-entry  don't read styles and providers from your app's entry file
 ```
 
 It boots a Vite dev server using your project's own config, so aliases,
@@ -48,10 +49,45 @@ Tailwind, PostCSS and tsconfig paths all work.
 - **Drag the bar** anywhere; it remembers where you left it
 - **Selection lives in the URL**, so reload and HMR keep your place
 
+## Your app's setup, without a config
+
+Most components need something from the app around them: its global
+stylesheet, a `QueryClientProvider`, a router, a theme. You've already written
+all of that once, in your app's entry file, so nora reads it from there:
+
+- **The entry** is the module script your `index.html` loads, or `src/main.*`
+  / `src/index.*` when there is no `index.html`.
+- **Global styles** are the entry's bare `import "./index.css"` lines. They're
+  loaded into the preview and nowhere else.
+- **Providers** are whatever the entry renders around `<App />`, plus any
+  providers at the very top of `<App />` itself. nora runs the entry with a
+  stand-in `react-dom` that records the tree instead of mounting it, then
+  renders that same tree with your component where `<App />` was. The
+  `QueryClient`, store and theme are the ones your entry created.
+- **Routers** that render the whole app, like `<RouterProvider>`, can't stay,
+  because their routes _are_ the app. nora swaps one for a `MemoryRouter`
+  from your own react-router, so `Link` and `useNavigate` still work.
+- **The folder** nora opens is the first of `src/components`, `components`,
+  `src/ui` and a few others that has components in it.
+
+The startup banner says what it found:
+
+```
+  app      src/main.tsx
+  styles   src/index.css
+  wrapper  your app's providers, read from src/main.tsx
+  folder   src/components
+```
+
+Running the entry runs its other side effects too (MSW, analytics init),
+same as opening the real app. If you'd rather it didn't, pass `--no-app-entry`
+or set `appEntry: false`.
+
 ## Configuration
 
-Optional. Drop a `nora.config.jsx` in your project root. It loads through Vite,
-so JSX, your aliases and CSS imports all work inside it.
+Optional, and only for when the guesses above are wrong. Drop a
+`nora.config.jsx` in your project root. It loads through Vite, so JSX, your
+aliases and CSS imports all work inside it.
 
 ```jsx
 import "./src/index.css";
@@ -64,18 +100,16 @@ export default {
 };
 ```
 
-| Option            | What it does                                                        |
-| ----------------- | ------------------------------------------------------------------- |
-| `wrapper`         | Wraps every previewed component: providers, router, theme           |
-| `defaultDir`      | Folder to open on boot                                              |
-| `defaultViewport` | `fit`, `375`, `768`, `1280`, or `1440`                              |
-| `include`         | Glob patterns to scan (default `**/*.{tsx,jsx}`)                    |
-| `exclude`         | Glob patterns to skip, added to the defaults                        |
-| `entry`           | Per-folder override for which component _is_ that folder's design   |
-| `recursive`       | `true` lists every component under a folder in one list, as 0.1 did |
-
-`wrapper` is the one most projects need. A component rendered outside your app
-has no providers around it, so anything reading context throws on mount.
+| Option            | What it does                                                                |
+| ----------------- | --------------------------------------------------------------------------- |
+| `wrapper`         | Wraps every previewed component. Replaces the providers read from the entry |
+| `appEntry`        | Path to your app's entry file, or `false` to not read one                   |
+| `defaultDir`      | Folder to open on boot                                                      |
+| `defaultViewport` | `fit`, `375`, `768`, `1280`, or `1440`                                      |
+| `include`         | Glob patterns to scan (default `**/*.{tsx,jsx}`)                            |
+| `exclude`         | Glob patterns to skip, added to the defaults                                |
+| `entry`           | Per-folder override for which component _is_ that folder's design           |
+| `recursive`       | `true` lists every component under a folder in one list, as 0.1 did         |
 
 ## Keyboard
 
@@ -132,6 +166,9 @@ is planned for 0.2.0.
 - No file watching. A new component needs a refresh to appear.
 - Switching folders does a full reload.
 - React Server Components are detected and marked unsupported, not rendered.
+- Providers are only read from an entry that calls `createRoot().render()` (or
+  `ReactDOM.render`) itself. Next.js has no such entry, so it still needs a
+  `wrapper`.
 
 ## Development
 
@@ -145,6 +182,11 @@ npm run check    # lint, format, types, tests. What CI runs.
 `fixtures/demo-app` is a small React project with its own Vite alias and a
 `Counter` that calls `useState`. If `Counter` throws "invalid hook call", two
 copies of React are loaded.
+
+`fixtures/app-shell` has no nora.config at all. Its entry sets up React Query,
+its `<App />` sets up a theme and a `RouterProvider`, and both of its components
+throw without all three. `node src/cli.js fixtures/app-shell` should show them
+rendering.
 
 ## Notes
 

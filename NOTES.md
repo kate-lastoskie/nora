@@ -170,6 +170,55 @@ Selecting a directory lands on that folder's own top-level design. `pickEntry`
 chooses it from an explicit `entry` override in nora.config, then a component
 whose name matches the folder, then what the folder's other files import.
 
+## Reading the app's entry
+
+Every previewed component used to need its providers written out a second time
+in nora.config, next to the copy in the app's entry file. Now the entry is the
+source.
+
+Styles are read statically: the entry goes through the same esbuild and lexer
+pass as component files, and its bare stylesheet imports become side-effect
+imports in `virtual:nora/app`. Only the frame imports that module, so the
+app's CSS never reaches nora's own chrome.
+
+Providers can't be read statically. They are expressions (`new QueryClient()`,
+`configureStore(...)`), and getting the same objects the app uses means
+running the code that makes them. So the frame imports the entry, and the
+plugin's `transform` points that one file's `react-dom` and `react-dom/client`
+imports at `client/capture.js`. Its `createRoot().render(tree)` records the
+tree and mounts nothing. On this server nothing else imports the entry (nora
+serves its own index.html), so nothing else sees the stand-in.
+
+Before mounting, a tree is plain data. `client/app-tree.js` walks down through
+wrappers (StrictMode, Suspense, context providers, anything named like a
+provider or router) to the first element that isn't one, which is `<App />`,
+and `replaceAt` rebuilds the path to it with the preview in its place. Props
+off that path are reused as they are, so the QueryClient is the app's own.
+
+Plenty of apps render a bare `<App />` and keep their providers inside it. That
+second level is read by calling App as a function during nora's render, which
+is legal for the same reason a custom hook is: its hooks run in a stable order
+inside a component that is rendering. If App's top turns out to hold no
+providers, nora stops calling it after one render. If App throws, an error
+boundary drops back to the first level.
+
+A `<RouterProvider>` has no children to put the preview in, because its routes
+are the app. It is replaced with a `MemoryRouter` resolved from the project
+(react-router-dom, then react-router), so it shares the context object the
+app's `Link`s read.
+
+Names are compared after stripping a trailing number: Vite prebundles
+react-router-dom with its `RouterProvider` renamed `RouterProvider2`.
+
+An entry that doesn't import react-dom itself (it hands off to a
+`bootstrap.js`) is not imported at all. The stand-in only reaches the entry
+file, so the real app would mount from the other file into the frame's hidden
+`#root`.
+
+`fixtures/app-shell` covers the common case end to end: React Query around
+`<App />` in the entry, a theme and a `RouterProvider` inside App, and
+components that throw without each of them.
+
 ## Layout
 
 ```
@@ -179,10 +228,14 @@ src/
 │   ├── create-server.js   Vite createServer, config merge, dedupe
 │   ├── plugin.js          virtual registry, /__nora/* middleware
 │   ├── scan.js            fast-glob, esbuild, es-module-lexer
+│   ├── detect.js          the app's entry, its styles, the default folder
 │   └── safe-path.js       root clamping, loopback Host check
 └── client/                shipped as source, served through your Vite
     ├── App.jsx            the shell: toolbar and canvas
     ├── frame.jsx          the iframe document, where components render
+    ├── capture.js         the react-dom an app's entry gets, records its tree
+    ├── app-tree.js        find <App /> in that tree, put the preview there
+    ├── app-wrapper.jsx    turn the tree into the preview's wrapper
     ├── toolbar/           the bar, its silhouette, dragging, panels, picker
     ├── sweep/             the probe, the controller, the results axis
     └── canvas/            the framed viewport, lazy render, error boundary

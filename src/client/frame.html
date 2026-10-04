@@ -6,6 +6,11 @@
   </head>
   <body>
     <div id="nora-frame-root"></div>
+    <!-- Where an app's entry expects to mount. Never rendered into (the entry's
+         react-dom is swapped for capture.js), but entries often look these up
+         before calling render, and a null there would throw first. -->
+    <div id="root" hidden></div>
+    <div id="app" hidden></div>
     <script type="module" src="__CP_ENTRY__"></script>
   </body>
 </html>
