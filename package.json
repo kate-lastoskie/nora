@@ -12,10 +12,15 @@
     ".": {
       "types": "./types/index.d.ts",
       "default": "./src/index.js"
+    },
+    "./embed": {
+      "types": "./src/embed.d.ts",
+      "default": "./dist/embed.js"
     }
   },
   "files": [
     "src",
+    "dist",
     "types",
     "licenses",
     "LICENSE",
@@ -30,9 +35,10 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
     "types": "tsc -p tsconfig.build.json",
+    "build:embed": "vite build -c vite.embed.config.js",
     "test": "node --test test/*.test.js",
     "check": "npm run lint && npm run format:check && npm run typecheck && npm test",
-    "prepublishOnly": "npm run check && npm run types"
+    "prepublishOnly": "npm run check && npm run types && npm run build:embed"
   },
   "dependencies": {
     "es-module-lexer": "^1.5.4",
