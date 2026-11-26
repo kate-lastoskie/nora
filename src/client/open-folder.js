@@ -20,7 +20,7 @@ const REOPEN_KEY = "nora:reopen-picker";
  *
  * @param {string} dir folder to scan, relative to the project root
  * @param {string | null} [select] what to land on once it opens: an entry id,
- *   or a bare file path when the exports are not known yet (see App.jsx)
+ *   or a bare file path when the exports are not known yet (see core/NoraShell.jsx)
  * @returns {Promise<never>}
  */
 export async function openFolder(dir, select = null) {

@@ -23,7 +23,7 @@ import { openFolder } from "../open-folder.js";
  *
  * Opening a folder still reloads, because the registry is a server-side virtual
  * module and rebuilding it is the honest way to change what is scanned. The
- * difference is that the reload now carries the picker with it (see App.jsx) and
+ * difference is that the reload now carries the picker with it (see core/NoraShell.jsx) and
  * lands on the folder's own top-level design (see pickEntry in scan.js), so the
  * reload is invisible and the dead end is gone.
  *

@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { entries, currentDir, entryId, designId, config } from "virtual:nora/registry";
-import { Toolbar } from "./toolbar/Toolbar.jsx";
-import { Canvas } from "./canvas/Canvas.jsx";
-import { findViewport, customViewport, DEFAULT_VIEWPORT } from "./viewports.js";
-import { runSweep } from "./sweep/run-sweep.js";
-import { consumeReopenFlag } from "./open-folder.js";
-import { readSelectionFromUrl, resolveSelection, writeSelectionToUrl } from "./selection.js";
-import { matchChord } from "./chords.js";
+import { Toolbar } from "../toolbar/Toolbar.jsx";
+import { Canvas } from "../canvas/Canvas.jsx";
+import { findViewport, customViewport, DEFAULT_VIEWPORT } from "../viewports.js";
+import { runSweep } from "../sweep/run-sweep.js";
+import { consumeReopenFlag } from "../open-folder.js";
+import { readSelectionFromUrl, resolveSelection, writeSelectionToUrl } from "../selection.js";
+import { matchChord } from "../chords.js";
 
 const THEME_KEY = "nora:theme";
 const EXPANDED_KEY = "nora:expanded";
@@ -33,7 +32,20 @@ function writeStored(key, value) {
   }
 }
 
-export function App() {
+/**
+ * nora's shell: the bar, the picker, the canvas, sweep and the chords. It knows
+ * nothing about where its components came from. The CLI hands it the registry
+ * the Vite plugin generates (see main.jsx); anything else that can describe
+ * its components the same way can render it too.
+ *
+ * @param {object} props
+ * @param {import("virtual:nora/registry").NoraEntry[]} props.entries
+ * @param {string | null} props.currentDir
+ * @param {string | null} props.entryId The folder's own top-level design.
+ * @param {string | null} props.designId The same entry when there is evidence it is the design.
+ * @param {Record<string, any>} [props.config]
+ */
+export function NoraShell({ entries, currentDir, entryId, designId, config }) {
   // A folder's own design is the default subject, so pointing nora at a folder
   // opens on the thing that folder *is* rather than on an empty canvas. The URL
   // still wins, since it is the more specific statement of intent.
@@ -130,7 +142,7 @@ export function App() {
       const next = at === -1 ? 0 : (at + delta + entries.length) % entries.length;
       select(entries[next].id);
     },
-    [selectedId, select],
+    [entries, selectedId, select],
   );
 
   /**
@@ -138,7 +150,7 @@ export function App() {
    * it means. There is no guard here for whether a panel is open: a panel that
    * claims a key stops it reaching this listener at all.
    *
-   * @param {import("./chords.js").Chord} chord
+   * @param {import("../chords.js").Chord} chord
    */
   const runChord = useCallback(
     (chord) => {
