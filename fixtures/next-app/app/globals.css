@@ -1,0 +1,62 @@
+/* Resets of the kind Tailwind's preflight applies globally. They are here so
+   the fixture checks that nora's chrome, which lives in this page's DOM,
+   survives a typical app's CSS. */
+*,
+::before,
+::after {
+  box-sizing: border-box;
+  border: 0 solid;
+}
+
+html {
+  line-height: 1.5;
+  font-family: Georgia, serif;
+  background: #fdf6e3;
+  color: #3b2f1e;
+}
+
+body {
+  margin: 2rem;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+}
+
+svg {
+  display: block;
+  vertical-align: middle;
+}
+
+.card {
+  border: 2px solid #b58900;
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+  background: white;
+  max-width: 22rem;
+}
+
+.toast {
+  background: #3b2f1e;
+  color: #fdf6e3;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+}
+
+/* Stacks below 600px of viewport width: inside nora, the iframe's width. */
+.columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 1rem;
+}
+
+@media (max-width: 600px) {
+  .columns {
+    grid-template-columns: 1fr;
+  }
+}

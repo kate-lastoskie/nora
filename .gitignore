@@ -22,3 +22,7 @@ npm-debug.log*
 .idea/
 .vscode/
 *.swp
+
+# Next.js fixture build output
+.next/
+next-env.d.ts

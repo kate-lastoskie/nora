@@ -5,3 +5,6 @@ src/client/fonts.css
 # Generated
 types/
 package-lock.json
+
+# Next.js fixture build output
+fixtures/next-app/.next/
