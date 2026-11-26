@@ -40,6 +40,7 @@ export function Toolbar({
   setPanel,
   entries,
   currentDir,
+  folders = true,
   selectedId,
   onSelect,
   designId,
@@ -60,7 +61,11 @@ export function Toolbar({
   const selected = entries.find((e) => e.id === selectedId);
   const { pos, style, dragging, onPointerDown } = useDraggableBar(pillRef, expanded);
 
-  const label = selected ? selected.name : currentDir ? "Choose a Component" : "No Folder";
+  const label = selected
+    ? selected.name
+    : currentDir || !folders
+      ? "Choose a Component"
+      : "No Folder";
   const scaled = viewport.width && scale < 0.999 ? Math.round(scale * 100) : null;
 
   // Anything that can move a cluster edge and so change the outline.
@@ -96,6 +101,7 @@ export function Toolbar({
         <Picker
           entries={entries}
           currentDir={currentDir}
+          folders={folders}
           designId={designId}
           selectedId={selectedId}
           onPick={onSelect}

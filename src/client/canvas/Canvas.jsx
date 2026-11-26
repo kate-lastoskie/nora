@@ -22,6 +22,8 @@ export const Canvas = forwardRef(
    * @param {boolean} props.sweeping
    * @param {number} [props.sweepProgress] 0 to 1
    * @param {(scale: number) => void} [props.onScale]
+   * @param {boolean} [props.folders] False when there is no folder to speak
+   *   of, only the components nora was handed.
    * @param {import("react").ForwardedRef<any>} ref
    */
   function Canvas(
@@ -36,10 +38,29 @@ export const Canvas = forwardRef(
       sweeping,
       sweepProgress,
       onScale,
+      folders = true,
     },
     ref,
   ) {
-    if (!currentDir) {
+    if (!folders && entryCount === 0) {
+      return (
+        <Empty
+          title="No Components"
+          lines={["Pass some to nora: <Nora components={{ Card, Toast }} />."]}
+        />
+      );
+    }
+
+    if (!folders && !entry) {
+      return (
+        <Empty
+          title={`${entryCount} Component${entryCount === 1 ? "" : "s"}`}
+          lines={["Press ⌘K to pick one."]}
+        />
+      );
+    }
+
+    if (folders && !currentDir) {
       return (
         <Empty
           title="No Folder Selected"
@@ -48,7 +69,7 @@ export const Canvas = forwardRef(
       );
     }
 
-    if (entryCount === 0) {
+    if (folders && entryCount === 0) {
       return (
         <Empty
           title="No Components Here"
@@ -60,7 +81,7 @@ export const Canvas = forwardRef(
       );
     }
 
-    if (!entry) {
+    if (folders && !entry) {
       return (
         <Empty
           title={`${entryCount} Component${entryCount === 1 ? "" : "s"} in ${currentDir}`}

@@ -67,6 +67,9 @@ function score(query, target) {
 /** One empty list, so an absent listing is the same value every render. */
 const NONE = [];
 
+/** What a picker with no filesystem behind it knows: one level, and no way up. */
+const FLAT = { at: "", dirs: [], top: true };
+
 /** How many search hits from below the current folder are listed. */
 const DEEP_LIMIT = 50;
 
@@ -95,7 +98,20 @@ function matchEntries(list, q) {
     .map((r) => r.e);
 }
 
-export function Picker({ entries, currentDir, designId, selectedId, onPick, onClose }) {
+/**
+ * With `folders` off there is no filesystem behind the list — only the
+ * components nora was handed — so nothing is fetched, there is nowhere to
+ * browse, and search covers this one list.
+ */
+export function Picker({
+  entries,
+  currentDir,
+  folders = true,
+  designId,
+  selectedId,
+  onPick,
+  onClose,
+}) {
   const [query, setQuery] = useState("");
   // Null means "the natural row": what is on the canvas when this is the
   // loaded folder, else the first row that is not the up row, which is there
@@ -132,6 +148,7 @@ export function Picker({ entries, currentDir, designId, selectedId, onPick, onCl
   // the one already loaded. Counting does not parse, and listing a folder's
   // components parses only that folder, so this stays cheap per step.
   useEffect(() => {
+    if (!folders) return;
     let cancelled = false;
     const params = new URLSearchParams({ path: browse });
     if (!atHome) params.set("components", "1");
@@ -149,11 +166,11 @@ export function Picker({ entries, currentDir, designId, selectedId, onPick, onCl
     return () => {
       cancelled = true;
     };
-  }, [browse, atHome]);
+  }, [browse, atHome, folders]);
 
   // Searching reaches below this folder, so the first keystroke fetches the
   // file list under it. Paths only; the server parses nothing for this.
-  const needDeep = Boolean(q) && deep?.at !== browse;
+  const needDeep = folders && Boolean(q) && deep?.at !== browse;
   useEffect(() => {
     if (!needDeep) return;
     let cancelled = false;
@@ -170,7 +187,7 @@ export function Picker({ entries, currentDir, designId, selectedId, onPick, onCl
     };
   }, [needDeep, browse]);
 
-  const fresh = listing?.at === browse ? listing : null;
+  const fresh = !folders ? FLAT : listing?.at === browse ? listing : null;
   const here = atHome ? entries : (fresh?.entries ?? NONE);
   const hereDesign = atHome ? designId : (fresh?.designId ?? null);
 
@@ -330,18 +347,20 @@ export function Picker({ entries, currentDir, designId, selectedId, onPick, onCl
         ref={inputRef}
         className="nora-palette-input"
         value={query}
-        placeholder="Search Components and Folders…"
+        placeholder={folders ? "Search Components and Folders…" : "Search Components…"}
         onChange={(e) => {
           setQuery(e.target.value);
           setCursor(null);
         }}
         onKeyDown={onKeyDown}
-        aria-label="Search Components and Folders"
+        aria-label={folders ? "Search Components and Folders" : "Search Components"}
         disabled={pending}
       />
 
       <div className="nora-picker-where">
-        <span className="nora-picker-path">{browse || "Project Root"}</span>
+        <span className="nora-picker-path">
+          {folders ? browse || "Project Root" : "Components"}
+        </span>
         {pending ? <span className="nora-picker-pending">Opening…</span> : null}
       </div>
 
@@ -452,10 +471,12 @@ export function Picker({ entries, currentDir, designId, selectedId, onPick, onCl
           <kbd>↑</kbd>
           <kbd>↓</kbd> Move
         </span>
-        <span>
-          <kbd>←</kbd>
-          <kbd>→</kbd> Browse
-        </span>
+        {folders ? (
+          <span>
+            <kbd>←</kbd>
+            <kbd>→</kbd> Browse
+          </span>
+        ) : null}
         <span>
           <kbd>Enter</kbd> Open
         </span>

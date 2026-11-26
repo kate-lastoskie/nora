@@ -1,0 +1,10 @@
+/* The CLI's page, which nora owns outright: the shell fills it. Kept out of
+   styles.css because the embed loads that into someone else's page, where
+   these rules would rewrite their layout. */
+
+html,
+body,
+#nora-root {
+  height: 100%;
+  margin: 0;
+}

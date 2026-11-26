@@ -6,11 +6,20 @@
  * the shell reads it on boot, and opening a folder clears it on the way out
  * (see open-folder.js). Duplicating four lines of URLSearchParams across both
  * is how the two drift.
+ *
+ * The CLI owns its whole page, so it uses the short `?c=`. The embed shares a
+ * page with someone else's app and passes its own, less collidable name.
  */
 
-/** @returns {string | null} */
-export function readSelectionFromUrl() {
-  return new URLSearchParams(location.search).get("c");
+/** The query parameter the CLI keeps its selection in. */
+export const SELECTION_PARAM = "c";
+
+/**
+ * @param {string} [param]
+ * @returns {string | null}
+ */
+export function readSelectionFromUrl(param = SELECTION_PARAM) {
+  return new URLSearchParams(location.search).get(param);
 }
 
 /**
@@ -37,10 +46,15 @@ export function resolveSelection(entries, wanted) {
   return pick?.id ?? null;
 }
 
-/** @param {string | null} id */
-export function writeSelectionToUrl(id) {
+/**
+ * @param {string | null} id
+ * @param {string} [param]
+ */
+export function writeSelectionToUrl(id, param = SELECTION_PARAM) {
   const url = new URL(location.href);
-  if (id) url.searchParams.set("c", id);
-  else url.searchParams.delete("c");
-  history.replaceState(null, "", url);
+  if (id) url.searchParams.set(param, id);
+  else url.searchParams.delete(param);
+  // Keep whatever state the page's own router put on this history entry
+  // (Next.js keeps its tree there); this only changes the query string.
+  history.replaceState(history.state, "", url);
 }

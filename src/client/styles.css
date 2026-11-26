@@ -60,11 +60,27 @@
   --nora-pill-rim: rgba(255, 255, 255, 0.11);
 }
 
-html,
-body,
-#nora-root {
-  height: 100%;
-  margin: 0;
+/* The page itself is styled in page.css, which only the CLI loads: the embed
+   shares a page with someone else's app, and this file must not touch it. */
+
+/* On someone else's page. The app covers the page while the bar is open, and
+   while it is shut it is nothing but the bar: no background, nothing to click,
+   nothing in the way. The bar area places itself (position: fixed), so it is
+   unaffected either way. */
+.nora-app[data-overlay="true"] {
+  position: fixed;
+  inset: 0;
+  z-index: 2147482999;
+  height: auto;
+}
+
+.nora-app[data-overlay="true"][data-open="false"] {
+  background: none;
+  pointer-events: none;
+}
+
+.nora-app[data-overlay="true"][data-open="false"] .nora-bar-area {
+  pointer-events: auto;
 }
 
 /* Scoped to our own chrome on purpose. A global `* { box-sizing: border-box }`

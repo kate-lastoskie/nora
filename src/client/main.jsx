@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import * as registry from "virtual:nora/registry";
 import { NoraShell } from "./core/NoraShell.jsx";
 import { createServerFrameHost } from "./core/preview-host.js";
+import "./page.css";
 import "./styles.css";
 
 const previewHost = createServerFrameHost();

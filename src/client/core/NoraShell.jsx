@@ -4,7 +4,12 @@ import { Canvas } from "../canvas/Canvas.jsx";
 import { findViewport, customViewport, DEFAULT_VIEWPORT } from "../viewports.js";
 import { runSweep } from "../sweep/run-sweep.js";
 import { consumeReopenFlag } from "../open-folder.js";
-import { readSelectionFromUrl, resolveSelection, writeSelectionToUrl } from "../selection.js";
+import {
+  SELECTION_PARAM,
+  readSelectionFromUrl,
+  resolveSelection,
+  writeSelectionToUrl,
+} from "../selection.js";
 import { matchChord } from "../chords.js";
 
 const THEME_KEY = "nora:theme";
@@ -46,26 +51,51 @@ function writeStored(key, value) {
  * @param {Record<string, any>} [props.config]
  * @param {import("./preview-host.js").PreviewHost} props.previewHost
  *   Where the selected component is rendered. See preview-host.js.
+ * @param {string} [props.urlParam] The query parameter the selection lives in.
+ * @param {boolean} [props.folders] Whether the picker can browse the dev
+ *   server's filesystem. Only the CLI has one to browse.
+ * @param {boolean} [props.overlay] Sitting on top of someone else's page
+ *   rather than owning it: the canvas covers the page only while the bar is
+ *   open, and while it is shut nora claims no key but ⌘K.
+ * @param {boolean} [props.defaultExpanded] Whether the bar starts open. Left
+ *   out, it opens the way it was last left.
  */
-export function NoraShell({ entries, currentDir, entryId, designId, config, previewHost }) {
+export function NoraShell({
+  entries,
+  currentDir,
+  entryId,
+  designId,
+  config,
+  previewHost,
+  urlParam = SELECTION_PARAM,
+  folders = true,
+  overlay = false,
+  defaultExpanded,
+}) {
   // A folder's own design is the default subject, so pointing nora at a folder
   // opens on the thing that folder *is* rather than on an empty canvas. The URL
   // still wins, since it is the more specific statement of intent.
   const [selectedId, setSelectedId] = useState(() => {
-    const fromUrl = resolveSelection(entries, readSelectionFromUrl());
+    const fromUrl = resolveSelection(entries, readSelectionFromUrl(urlParam));
     if (fromUrl) return fromUrl;
     return entries.some((e) => e.id === entryId) ? entryId : null;
   });
 
   // A file path from search becomes the entry id it resolved to, so the URL
-  // names exactly what is on screen.
+  // names exactly what is on screen. On someone else's page, only a URL that
+  // already named something is touched: merely loading the page must leave
+  // its address alone.
   useEffect(() => {
-    if (selectedId && readSelectionFromUrl() !== selectedId) writeSelectionToUrl(selectedId);
+    const inUrl = readSelectionFromUrl(urlParam);
+    if (overlay && !inUrl) return;
+    if (selectedId && inUrl !== selectedId) {
+      writeSelectionToUrl(selectedId, urlParam);
+    }
     // Once, on boot: after that every change goes through select().
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [expanded, setExpanded] = useState(
-    () => REOPENING || readStored(EXPANDED_KEY, "1") === "1",
+    () => defaultExpanded ?? (REOPENING || readStored(EXPANDED_KEY, "1") === "1"),
   );
   const [panel, setPanel] = useState(REOPENING ? "picker" : null);
   const [theme, setTheme] = useState(() => readStored(THEME_KEY, "light"));
@@ -86,12 +116,15 @@ export function NoraShell({ entries, currentDir, entryId, designId, config, prev
   useEffect(() => writeStored(EXPANDED_KEY, expanded ? "1" : "0"), [expanded]);
   useEffect(() => writeStored(VIEWPORT_KEY, viewport.id), [viewport]);
 
-  const select = useCallback((id) => {
-    setSelectedId(id);
-    writeSelectionToUrl(id);
-    // A previous component's findings say nothing about this one.
-    setSweepResult(null);
-  }, []);
+  const select = useCallback(
+    (id) => {
+      setSelectedId(id);
+      writeSelectionToUrl(id, urlParam);
+      // A previous component's findings say nothing about this one.
+      setSweepResult(null);
+    },
+    [urlParam],
+  );
 
   const pickWidth = useCallback((width) => setViewport(customViewport(width)), []);
 
@@ -163,16 +196,21 @@ export function NoraShell({ entries, currentDir, entryId, designId, config, prev
         step(chord === "next" ? 1 : -1);
       } else if (chord === "dismiss") {
         if (panel) setPanel(null);
+        // On someone else's page, Escape puts the page back.
+        else if (overlay) setExpanded(false);
         else if (selectedId) select(null);
       }
     },
-    [panel, selectedId, select, step],
+    [panel, selectedId, select, step, overlay],
   );
 
   useEffect(() => {
     const onKey = (e) => {
       const chord = matchChord(e);
       if (!chord) return;
+      // Shut, on someone else's page, the page's keys are the page's: Escape
+      // and ⌥-arrows belong to it, and so does ⌘O. Only ⌘K opens nora.
+      if (overlay && !expanded && !(chord === "picker" && e.key.toLowerCase() === "k")) return;
       e.preventDefault();
       runChord(chord);
     };
@@ -184,27 +222,37 @@ export function NoraShell({ entries, currentDir, entryId, designId, config, prev
       window.removeEventListener("keydown", onKey);
       stopShortcuts();
     };
-  }, [runChord, previewHost]);
+  }, [runChord, previewHost, overlay, expanded]);
 
   const entry = entries.find((e) => e.id === selectedId) ?? null;
 
   return (
-    <div className="nora-app" data-theme={theme}>
-      <main className="nora-canvas">
-        <Canvas
-          ref={viewportRef}
-          previewHost={previewHost}
-          selectedId={selectedId}
-          entry={entry}
-          entryCount={entries.length}
-          currentDir={currentDir}
-          theme={theme}
-          viewport={viewport}
-          sweeping={sweeping}
-          sweepProgress={sweepProgress}
-          onScale={setScale}
-        />
-      </main>
+    <div
+      className="nora-app"
+      data-theme={theme}
+      data-overlay={overlay ? "true" : undefined}
+      data-open={overlay ? String(expanded) : undefined}
+    >
+      {/* On someone else's page a shut bar leaves the page alone entirely, so
+          nothing is mounted behind it — not even the preview's iframe. */}
+      {overlay && !expanded ? null : (
+        <main className="nora-canvas">
+          <Canvas
+            ref={viewportRef}
+            previewHost={previewHost}
+            selectedId={selectedId}
+            entry={entry}
+            entryCount={entries.length}
+            currentDir={currentDir}
+            theme={theme}
+            viewport={viewport}
+            sweeping={sweeping}
+            sweepProgress={sweepProgress}
+            onScale={setScale}
+            folders={folders}
+          />
+        </main>
+      )}
 
       <Toolbar
         expanded={expanded}
@@ -213,6 +261,7 @@ export function NoraShell({ entries, currentDir, entryId, designId, config, prev
         setPanel={setPanel}
         entries={entries}
         currentDir={currentDir}
+        folders={folders}
         selectedId={selectedId}
         onSelect={select}
         designId={designId}
