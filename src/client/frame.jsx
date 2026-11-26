@@ -8,9 +8,8 @@ import * as app from "virtual:nora/app";
 import { Preview } from "./canvas/Preview.jsx";
 import { loadAppWrapper } from "./app-wrapper.jsx";
 import { matchChord } from "./chords.js";
+import { CHANNEL } from "./core/preview-host.js";
 import "./frame.css";
-
-const CHANNEL = "nora";
 
 /**
  * Whether to read the app's providers from its entry file. An explicit

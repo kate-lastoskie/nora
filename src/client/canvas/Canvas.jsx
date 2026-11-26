@@ -12,6 +12,7 @@ import { Viewport } from "./Viewport.jsx";
 export const Canvas = forwardRef(
   /**
    * @param {object} props
+   * @param {import("../core/preview-host.js").PreviewHost} props.previewHost
    * @param {string | null} props.selectedId
    * @param {import("virtual:nora/registry").NoraEntry} [props.entry]
    * @param {number} props.entryCount
@@ -25,6 +26,7 @@ export const Canvas = forwardRef(
    */
   function Canvas(
     {
+      previewHost,
       selectedId,
       entry,
       entryCount,
@@ -70,6 +72,7 @@ export const Canvas = forwardRef(
     return (
       <Viewport
         ref={ref}
+        host={previewHost}
         selectedId={selectedId}
         theme={theme}
         viewport={viewport}

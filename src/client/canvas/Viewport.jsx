@@ -9,9 +9,6 @@ import {
 
 import { SWEEP_MIN, SWEEP_MAX } from "../sweep/run-sweep.js";
 
-const CHANNEL = "nora";
-const FRAME_URL = "/__nora/frame";
-
 /**
  * Holds the preview iframe and sizes it to the chosen viewport.
  *
@@ -42,6 +39,8 @@ const FRAME_URL = "/__nora/frame";
 export const Viewport = forwardRef(
   /**
    * @param {object} props
+   * @param {import("../core/preview-host.js").PreviewHost} props.host
+   *   What the iframe loads and how it is told what to show.
    * @param {string | null} props.selectedId
    * @param {"light" | "dark"} props.theme
    * @param {import("../viewports.js").NoraViewport} props.viewport
@@ -50,12 +49,14 @@ export const Viewport = forwardRef(
    * @param {(scale: number) => void} [props.onScale]
    * @param {import("react").ForwardedRef<any>} ref
    */
-  function Viewport({ selectedId, theme, viewport, sweeping, sweepProgress, onScale }, ref) {
+  function Viewport({ host, selectedId, theme, viewport, sweeping, sweepProgress, onScale }, ref) {
     const containerRef = useRef(null);
     const holderRef = useRef(null);
     const frameRef = useRef(null);
+    const connectionRef = useRef(
+      /** @type {import("../core/preview-host.js").PreviewConnection | null} */ (null),
+    );
     const [avail, setAvail] = useState({ w: 0, h: 0 });
-    const [ready, setReady] = useState(false);
 
     useLayoutEffect(() => {
       const el = containerRef.current;
@@ -68,23 +69,20 @@ export const Viewport = forwardRef(
       return () => observer.disconnect();
     }, []);
 
+    // Declared before the effect that calls show(), so on mount, and whenever
+    // the host changes, the connection exists by the time it is used.
     useEffect(() => {
-      const onMessage = (event) => {
-        if (event.origin !== location.origin) return;
-        if (event.data?.source === CHANNEL && event.data.type === "ready") setReady(true);
+      const connection = host.connect(frameRef.current);
+      connectionRef.current = connection;
+      return () => {
+        connection.disconnect();
+        connectionRef.current = null;
       };
-      window.addEventListener("message", onMessage);
-      return () => window.removeEventListener("message", onMessage);
-    }, []);
+    }, [host]);
 
-    const post = () => {
-      frameRef.current?.contentWindow?.postMessage(
-        { source: CHANNEL, type: "select", id: selectedId, theme },
-        location.origin,
-      );
-    };
-
-    useEffect(post, [selectedId, theme, ready]);
+    useEffect(() => {
+      connectionRef.current?.show(selectedId, theme);
+    }, [host, selectedId, theme]);
 
     const width = viewport.width;
     const scale = width && avail.w > 0 ? Math.min(1, avail.w / width) : 1;
@@ -179,10 +177,9 @@ export const Viewport = forwardRef(
           <iframe
             ref={frameRef}
             className="nora-frame"
-            src={FRAME_URL}
+            src={host.src}
             title="Component preview"
             style={sweeping ? undefined : frameStyle}
-            onLoad={post}
           />
         </div>
 

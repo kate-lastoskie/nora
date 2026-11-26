@@ -44,8 +44,10 @@ function writeStored(key, value) {
  * @param {string | null} props.entryId The folder's own top-level design.
  * @param {string | null} props.designId The same entry when there is evidence it is the design.
  * @param {Record<string, any>} [props.config]
+ * @param {import("./preview-host.js").PreviewHost} props.previewHost
+ *   Where the selected component is rendered. See preview-host.js.
  */
-export function NoraShell({ entries, currentDir, entryId, designId, config }) {
+export function NoraShell({ entries, currentDir, entryId, designId, config, previewHost }) {
   // A folder's own design is the default subject, so pointing nora at a folder
   // opens on the thing that folder *is* rather than on an empty canvas. The URL
   // still wins, since it is the more specific statement of intent.
@@ -175,22 +177,14 @@ export function NoraShell({ entries, currentDir, entryId, designId, config }) {
       runChord(chord);
     };
 
-    // The same chords, relayed by the frame when focus is inside it. It already
-    // called preventDefault on its own event; there is nothing to prevent here.
-    const onMessage = (e) => {
-      if (e.origin !== location.origin) return;
-      const msg = e.data;
-      if (msg?.source !== "nora" || msg.type !== "shortcut") return;
-      runChord(msg.chord);
-    };
-
     window.addEventListener("keydown", onKey);
-    window.addEventListener("message", onMessage);
+    // The same chords, pressed while focus is inside the preview.
+    const stopShortcuts = previewHost.onShortcut(runChord);
     return () => {
       window.removeEventListener("keydown", onKey);
-      window.removeEventListener("message", onMessage);
+      stopShortcuts();
     };
-  }, [runChord]);
+  }, [runChord, previewHost]);
 
   const entry = entries.find((e) => e.id === selectedId) ?? null;
 
@@ -199,6 +193,7 @@ export function NoraShell({ entries, currentDir, entryId, designId, config }) {
       <main className="nora-canvas">
         <Canvas
           ref={viewportRef}
+          previewHost={previewHost}
           selectedId={selectedId}
           entry={entry}
           entryCount={entries.length}
