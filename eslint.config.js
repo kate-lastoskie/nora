@@ -46,7 +46,7 @@ export default [
   },
 
   {
-    files: ["src/client/**/*.{js,jsx}"],
+    files: ["src/client/**/*.{js,jsx}", "src/embed.jsx"],
     languageOptions: { globals: globals.browser },
     // A stray log in the client ships to whoever runs the previewer. warn and
     // error are how the bar reports a refusal, so they stay.

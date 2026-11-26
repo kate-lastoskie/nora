@@ -24,6 +24,7 @@
   ],
   "scripts": {
     "demo": "node ./src/cli.js fixtures/demo-app",
+    "demo:embed": "vite fixtures/embed-app",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

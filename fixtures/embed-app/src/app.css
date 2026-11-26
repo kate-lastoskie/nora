@@ -1,0 +1,40 @@
+/* The host app's own global styles. nora must not change how this page looks,
+   and the previewed components must pick these up. */
+html {
+  background: #fdf6e3;
+}
+
+body {
+  margin: 2rem;
+  font-family: Georgia, serif;
+  color: #3b2f1e;
+}
+
+.card {
+  border: 2px solid #b58900;
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+  background: white;
+  max-width: 22rem;
+}
+
+.toast {
+  background: #3b2f1e;
+  color: #fdf6e3;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+}
+
+/* Stacks below 600px of *viewport* width: in the preview, that is the
+   iframe's width, which is the point. */
+.columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 1rem;
+}
+
+@media (max-width: 600px) {
+  .columns {
+    grid-template-columns: 1fr;
+  }
+}
