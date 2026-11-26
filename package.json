@@ -38,7 +38,8 @@
     "build:embed": "vite build -c vite.embed.config.js",
     "test": "node --test test/*.test.js",
     "check": "npm run lint && npm run format:check && npm run typecheck && npm test",
-    "prepublishOnly": "npm run check && npm run types && npm run build:embed"
+    "prepublishOnly": "npm run check",
+    "prepack": "npm run types && npm run build:embed"
   },
   "dependencies": {
     "es-module-lexer": "^1.5.4",
