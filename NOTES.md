@@ -16,6 +16,10 @@ The client ships as source rather than a prebuilt bundle so that it and your
 components are compiled by the same Vite instance and resolve to one copy of
 React. That plus `resolve.dedupe` is what keeps hooks working.
 
+There is also an embed, `<Nora>`, for apps the CLI can't build. It
+gives up the folder picker, which is exactly the part that needs Node, and
+keeps everything else. See [Embedding](#embedding).
+
 ## The bar is one shape
 
 The controls sit in three clusters: the component, then width/sweep/theme, then
@@ -219,6 +223,73 @@ file, so the real app would mount from the other file into the frame's hidden
 `<App />` in the entry, a theme and a `RouterProvider` inside App, and
 components that throw without each of them.
 
+## Embedding
+
+The CLI and the embed run the same shell (`client/core/NoraShell.jsx`). What
+differs is where the components come from and where they are rendered, and
+both of those are inputs now:
+
+- **The registry is props.** The CLI passes the virtual module the Vite plugin
+  generates; the embed builds the same entries from its `components` map.
+- **The preview is a `PreviewHost`** (`client/core/preview-host.js`): what the
+  iframe loads, how to tell it what to show, and how chords pressed inside it
+  reach the shell. Nothing else. The CLI's host loads `frame.html` from the dev
+  server and talks to it over postMessage, exactly as before the split.
+
+Sweep is not part of the host, though it was expected to be. It measures
+through the iframe element, its width and its `contentDocument`, which works
+for any same-origin frame, so it stayed in `Viewport` and the embed got it for
+nothing. Errors are not part of it either: they are caught and shown inside the
+frame, and the shell has never needed to hear about them.
+
+### Why the embed portals into an iframe
+
+The embed's host (`client/core/portal-frame-host.jsx`) makes an `about:blank`
+iframe and renders the component into it with `createPortal`.
+
+Not inline, because the iframe is what makes viewports true. Inside it,
+`@media`, `vw` and `window.innerWidth` answer to the width on the bar. Inline,
+they answer to the browser window, and every breakpoint Sweep found would be
+about the wrong width.
+
+Not a second React root inside the iframe, because a portal keeps the component
+in the tree `<Nora>` was rendered in. The app's providers above `<Nora>` reach
+it, there is one React and one copy of every context, and `wrapper` is just a
+component in that tree.
+
+The cost is CSS: a blank frame has none, and the component's styles are the
+app's. `client/core/mirror-styles.js` copies every `<style>` and stylesheet
+`<link>` into the frame and watches the page's head for more, because dev
+servers inject CSS as modules load and rewrite it on every edit. Next.js swaps
+a link's `?v=`; Vite rewrites a style tag's text. Both are followed. A copy is
+only moved when it is out of order, since moving a `<link>` makes the browser
+apply it afresh, which flickers.
+
+Firefox replaces the initial `about:blank` document when the frame finishes
+loading, dropping anything already put in it, so the frame is built again on
+`load` when its document has changed.
+
+### On someone else's page
+
+The shell assumed it owned the page, and the embed doesn't. Four switches, all
+off for the CLI:
+
+- `overlay`: the canvas covers the page only while the bar is open. Shut,
+  nothing is mounted but the button, the URL is left alone on load, and the
+  only key claimed is `⌘K`: `Esc`, `⌥`-arrows and `⌘O` are the app's.
+- `folders: false`: the picker makes no `/__nora/*` requests.
+- `urlParam`: `?nora=` instead of `?c=`. Writing it keeps `history.state`,
+  where Next.js keeps its router's state.
+- `defaultExpanded`: start shut, whatever storage says.
+
+`styles.css` used to set `html, body { height: 100% }`, which would have
+rewritten every host page's layout. That rule lives in `page.css` now, which
+only the CLI loads.
+
+The embed is built (`vite.embed.config.js`) where the CLI is not: Next.js won't
+compile JSX inside `node_modules`. React stays external so the app's copy is the
+one used, and the bundle carries a `"use client"` banner.
+
 ## Layout
 
 ```
@@ -230,9 +301,12 @@ src/
 │   ├── scan.js            fast-glob, esbuild, es-module-lexer
 │   ├── detect.js          the app's entry, its styles, the default folder
 │   └── safe-path.js       root clamping, loopback Host check
+├── embed.jsx              <Nora>, built to dist/embed.js
+├── embed.d.ts             its public types, by hand
 └── client/                shipped as source, served through your Vite
-    ├── App.jsx            the shell: toolbar and canvas
-    ├── frame.jsx          the iframe document, where components render
+    ├── main.jsx           the CLI's shell page: registry in, server frame host
+    ├── core/              the shell, the two preview hosts, style mirroring
+    ├── frame.jsx          the CLI's iframe document, where components render
     ├── capture.js         the react-dom an app's entry gets, records its tree
     ├── app-tree.js        find <App /> in that tree, put the preview there
     ├── app-wrapper.jsx    turn the tree into the preview's wrapper
@@ -241,6 +315,7 @@ src/
     └── canvas/            the framed viewport, lazy render, error boundary
 ```
 
-The shell and the frame are two documents served by the same Vite instance. The
-shell owns the chrome; the frame owns the component and nothing else, so the
-component sees a clean viewport it can measure.
+In the CLI, the shell and the frame are two documents served by the same Vite
+instance. The shell owns the chrome; the frame owns the component and nothing
+else, so the component sees a clean viewport it can measure. In the embed the
+frame is a blank document on the app's page, filled by a portal.

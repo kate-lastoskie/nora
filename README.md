@@ -5,6 +5,32 @@ A floating bar that switches your app between components.
 Point it at a folder and every component inside is one keystroke away. No story
 files, no config, nothing to add to your app.
 
+## Two ways to use nora
+
+**The CLI** scans a folder and serves it through a Vite dev server built from
+your project's own config. It finds your components and reads your app's
+providers by itself. This is the original nora; the sections from Install to
+Keyboard describe it.
+
+**The embed** is a React component your app renders. You pass it the
+components and a `wrapper`, and the same bar appears on top of your own dev
+server's page: picker, viewports, Sweep, Copy findings, light/dark. It works in
+any React app and any bundler, including Next.js.
+
+|                    | CLI                             | Embed                                             |
+| ------------------ | ------------------------------- | ------------------------------------------------- |
+| Setup              | none: `npx vite-plugin-nora`    | render `<Nora>` in your app                       |
+| Which components   | found by scanning a folder      | the ones you pass in `components`                 |
+| Providers, styles  | read from your app's entry file | your `wrapper`, plus your page's stylesheets      |
+| Bundler            | Vite (it runs its own)          | whatever your app uses: Vite, Next.js, webpack…   |
+| Browse folders     | yes                             | no: one flat list                                 |
+| Where it runs      | its own page on port 5199       | over your app's page, opened from a corner button |
+| Ships in your app? | no                              | only if you render it; guard it to development    |
+
+Pick the CLI when you want to walk a codebase without touching it. Pick the
+embed when the CLI can't build your app (Next.js, custom webpack config), or
+when you want nora a keystroke away inside the app you're already running.
+
 ## Install
 
 ```bash
@@ -124,14 +150,76 @@ export default {
 
 These work even when focus is inside the preview.
 
+## Embed
+
+```bash
+npm i -D vite-plugin-nora
+```
+
+```jsx
+"use client"; // Next.js App Router only
+
+import { Nora } from "vite-plugin-nora/embed";
+import { Card, Toast } from "./components";
+import { Providers } from "./providers";
+
+export function NoraDev() {
+  if (process.env.NODE_ENV !== "development") return null;
+  return <Nora components={{ Card, Toast }} wrapper={Providers} />;
+}
+```
+
+Render `<NoraDev />` once, anywhere in your app: a layout, beside your router.
+nora starts as a round button in the bottom-right corner. Click it or press
+`⌘K` to open the bar; `Esc` gives the page back.
+
+| Prop          | What it does                                                                             |
+| ------------- | ---------------------------------------------------------------------------------------- |
+| `components`  | What to preview, keyed by the name to list it under. Required                            |
+| `wrapper`     | Rendered around every previewed component: providers, a router, a theme                  |
+| `defaultOpen` | Open the bar when the page loads. Otherwise it opens when asked, or from a `?nora=` link |
+
+How it behaves:
+
+- **The preview is an iframe on your page.** Its width is the viewport you pick,
+  so media queries, `vw` and Sweep measure the width you asked for, as in the
+  CLI. Your page's stylesheets are copied into it and kept in step as your dev
+  server reloads CSS.
+- **Providers come from two places.** The component renders in your app's own
+  React tree, through a portal, so anything above `<Nora>` reaches it.
+  `wrapper` goes around it as well.
+- **Shut, it stays out of the way.** Nothing is mounted but the button, your
+  URL is untouched, and the only key it claims is `⌘K`. `Esc`, `⌥↑`/`⌥↓` and
+  `⌘O` stay yours until the bar is open.
+- **The selection is `?nora=Card`** in your URL, next to your own parameters,
+  so a reload or a shared link reopens it.
+- **It renders nothing on the server** or during hydration.
+
+What it doesn't do, compared with the CLI:
+
+- No folder scanning and no browsing: it lists what you pass.
+- No reading of your app's entry file: providers come from `wrapper` and from
+  whatever sits above `<Nora>` in your tree.
+- Rules a CSS-in-JS library inserts through the CSSOM after the preview opens
+  (emotion and styled-components do this in production mode) aren't copied. In
+  development those libraries write ordinary style text, which is.
+- The bar lives in your page's DOM, so global CSS aimed at bare elements could
+  reach it. Resets of the kind Tailwind's preflight applies leave it intact
+  (`fixtures/next-app` carries a set of them); unusual global rules might not.
+- Installing the package also installs Vite, which the CLI needs and the embed
+  never loads.
+
 ## Requirements
 
 - Node 20.19+
-- A project Vite can serve. Webpack and Next.js projects often work, but custom
-  loaders and Webpack aliases will not.
+- For the CLI, a project Vite can serve. Webpack and Next.js projects often
+  work, but custom loaders and Webpack aliases will not. Use the
+  [embed](#embed) for those.
+- For the embed, React 18 or later, in any bundler.
 - Desktop browsers.
 
-nora runs inside a host project rather than standing on its own. It boots a Vite
+The rest of this section is about the CLI. nora runs inside a host project
+rather than standing on its own. It boots a Vite
 dev server rooted in the project you point it at and borrows that project's
 `vite`, `react`, `react-dom` and JSX plugin, which is what lets your aliases and
 config work unchanged. Pointed at a folder with no Vite project around it, the
@@ -167,16 +255,18 @@ is planned for 0.2.0.
 - Switching folders does a full reload.
 - React Server Components are detected and marked unsupported, not rendered.
 - Providers are only read from an entry that calls `createRoot().render()` (or
-  `ReactDOM.render`) itself. Next.js has no such entry, so it still needs a
-  `wrapper`.
+  `ReactDOM.render`) itself. Next.js has no such entry, so with the CLI it still
+  needs a `wrapper`, or use the [embed](#embed).
 
 ## Development
 
 ```bash
 npm install
-npm run demo     # runs the CLI against fixtures/demo-app
+npm run demo        # runs the CLI against fixtures/demo-app
+npm run demo:embed  # a Vite app rendering <Nora> from source, on port 5198
 npm test
-npm run check    # lint, format, types, tests. What CI runs.
+npm run check       # lint, format, types, tests. What CI runs.
+npm run build:embed # builds dist/embed.js; npm pack and publish run it too
 ```
 
 `fixtures/demo-app` is a small React project with its own Vite alias and a
@@ -188,11 +278,18 @@ its `<App />` sets up a theme and a `RouterProvider`, and both of its components
 throw without all three. `node src/cli.js fixtures/app-shell` should show them
 rendering.
 
+`fixtures/embed-app` is a Vite app that renders `<Nora>` itself. Its
+`app.css` styles the page and the previewed components, and one component
+throws without the provider passed as `wrapper`.
+
+`fixtures/next-app` is a Next.js 14 App Router app that installs the packed
+tarball, the way a user would get it. Its README has the steps.
+
 ## Notes
 
 [NOTES.md](NOTES.md) covers how the bar is drawn, why the preview lives in an
-iframe, how the sweep avoids false positives, and how components are found
-without executing them.
+iframe, how the sweep avoids false positives, how components are found without
+executing them, and how the embed shares the CLI's shell.
 
 ## License
 
